@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hologram Hand Controller</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+    <style>
+        body { margin: 0; overflow: hidden; background: #050505; font-family: 'Segoe UI', sans-serif; }
+        #video_container { 
+            position: absolute; bottom: 20px; right: 20px; 
+            width: 180px; border: 2px solid #00ffff; 
+            border-radius: 10px; overflow: hidden; opacity: 0.6;
+            box-shadow: 0 0 15px #00ffff;
+        }
+        #input_video { width: 100%; transform: scaleX(-1); }
+        #gameCanvas { width: 100vw; height: 100vh; display: block; }
+        
+        .ui-panel {
+            position: absolute; top: 20px; left: 20px; color: #00ffff;
+            background: rgba(0, 40, 40, 0.4); padding: 15px;
+            border-left: 5px solid #00ffff; border-radius: 4px;
+            text-transform: uppercase; letter-spacing: 2px;
+            text-shadow: 0 0 5px #00ffff;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui-panel">
+        System Active: Hologram Humanoid Interface<br>
+        <small style="font-size: 0.7em;">Status: Tracking Hand Landmarks...</small>
+    </div>
+
+    <div id="video_container">
+        <video id="input_video"></video>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('gameCanvas');
+        const canvasCtx = canvasElement.getContext('2d');
+
+        canvasElement.width = window.innerWidth;
+        canvasElement.height = window.innerHeight;
+
+        // Studio Background (Grid Lines)
+        function drawStudio() {
+            canvasCtx.strokeStyle = "rgba(0, 255, 255, 0.1)";
+            canvasCtx.lineWidth = 1;
+            for(let i=0; i<canvasElement.width; i+=50) {
+                canvasCtx.beginPath(); canvasCtx.moveTo(i, 0); canvasCtx.lineTo(i, canvasElement.height); canvasCtx.stroke();
+            }
+            for(let i=0; i<canvasElement.height; i+=50) {
+                canvasCtx.beginPath(); canvasCtx.moveTo(0, i); canvasCtx.lineTo(canvasElement.width, i); canvasCtx.stroke();
+            }
+        }
+
+        function onResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            
+            drawStudio();
+
+            if (results.multiHandLandmarks) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    
+                    // --- Hologram Effect Style ---
+                    canvasCtx.strokeStyle = "#00ffff";
+                    canvasCtx.lineWidth = 4;
+                    canvasCtx.lineCap = "round";
+                    canvasCtx.shadowBlur = 15;
+                    canvasCtx.shadowColor = "#00ffff";
+
+                    // Draw Connections (Bones)
+                    drawConnectors(landmarks);
+
+                    // Draw Joints (Points)
+                    landmarks.forEach((point) => {
+                        const x = (1 - point.x) * canvasElement.width;
+                        const y = point.y * canvasElement.height;
+                        
+                        canvasCtx.beginPath();
+                        canvasCtx.arc(x, y, 4, 0, Math.PI * 2);
+                        canvasCtx.fillStyle = "white";
+                        canvasCtx.fill();
+                    });
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        // Yeh function landmarks ko lines se jodta hai (Humanoid Shape)
+        function drawConnectors(points) {
+            const connections = [
+                [0,1,2,3,4], // Angutha
+                [0,5,6,7,8], // Index finger
+                [0,9,10,11,12], // Middle finger
+                [0,13,14,15,16], // Ring finger
+                [0,17,18,19,20], // Pinky finger
+                [5,9,13,17,5] // Palm base
+            ];
+
+            connections.forEach(chain => {
+                canvasCtx.beginPath();
+                for(let i=0; i<chain.length-1; i++) {
+                    const start = points[chain[i]];
+                    const end = points[chain[i+1]];
+                    canvasCtx.moveTo((1-start.x)*canvasElement.width, start.y*canvasElement.height);
+                    canvasCtx.lineTo((1-end.x)*canvasElement.width, end.y*canvasElement.height);
+                }
+                canvasCtx.stroke();
+            });
+        }
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+
+        window.onresize = () => {
+            canvasElement.width = window.innerWidth;
+            canvasElement.height = window.innerHeight;
+        };
+    </script>
+</body>
+</html>
